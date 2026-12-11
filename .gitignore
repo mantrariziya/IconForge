@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Environment, certificates, packaging scripts & sensitive files
+.env
+.env.*
+!.env.example
+certs/
+scripts/
+installer/
+*.pfx
+*.cer
+*.pem
+*.key
+*adminsdk*.json
+
+# Legacy & local-only backups
+Important/
+
+# Track root Setup EXE; ignore dist, output, temp build & ISO files
+build/
+dist/
+output/
+*.iso
+*.spec
+
+# Editors, logs & OS files
+*.log
+*.tmp
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.qodo/
+.DS_Store
+Thumbs.db
+desktop.ini
+

@@ -1,0 +1,11 @@
+MantOS IconForge
+Copyright (c) 2026 MantOS. All rights reserved.
+
+This software is provided "as is", without warranty of any kind.
+By installing or using this software, you agree not to reverse-engineer,
+decompile, or redistribute it without written permission from the publisher.
+
+Publisher: MantOS
+Website: https://mantos.in/
+Contact: riziyamantra@gmail.com
+

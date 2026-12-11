@@ -1,0 +1,20 @@
+MantOS IconForge - How to Use
+
+1. Click Browse Images to select one or more PNG, JPG, WebP, BMP, or TIFF files.
+2. Choose Export Target:
+   - Windows .ICO: Creates multi-size 32-bit RGBA .ico files (default: 16, 32, 48, 256 px).
+   - Favicon Pack: Creates a <name>_favicons folder with:
+     * favicon.ico (16x16, 32x32, 48x48)
+     * favicon-16x16.png, favicon-32x32.png, favicon-48x48.png
+     * apple-touch-icon.png (180x180)
+     * android-chrome-192x192.png & android-chrome-512x512.png
+     * mstile-150x150.png
+     * site.webmanifest & favicon-tags.txt (HTML <head> snippet)
+   - Both: Exports both the Windows .ico and the complete Favicon Pack.
+3. Select Non-Square Handling (Fit & Pad Transparent, Center Square Crop, or Stretch Square).
+4. Click Change if you want a custom Output Folder (defaults to Pictures\MantOS IconForge).
+5. Click Build Icons & Favicons to generate everything and open the output folder.
+
+CLI Options:
+- MantOS - IconForge.exe --cli <input.png> [output.ico]
+- MantOS - IconForge.exe --cli <input.png> [output_dir] --favicon
