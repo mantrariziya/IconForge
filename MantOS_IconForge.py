@@ -608,11 +608,12 @@ class IconForgeApp:
         bottom.grid(row=2, column=0, sticky="ew", padx=16, pady=(0, 6))
         bottom.grid_columnconfigure(0, weight=1)
 
-        self.progress = ttk.Progressbar(
-            bottom, mode="determinate", maximum=1.0, value=0.0,
-            style="MantOS.Horizontal.TProgressbar"
+        self.progress = tk.Canvas(
+            bottom, height=7, bg=_BG_INPUT, highlightthickness=1, highlightbackground=_BORDER_ACCENT, bd=0
         )
         self.progress.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 6))
+        self._progress_val = 0.0
+        self.progress.bind("<Configure>", lambda _e: self._set_progress(self._progress_val))
 
         self.lbl_status = tk.Label(
             bottom, text="Ready  •  Select one or more images to generate .ico / favicon packs.",
@@ -777,6 +778,16 @@ class IconForgeApp:
                 pass
         self.root.after(60, self._poll_ui_queue)
 
+    def _set_progress(self, val):
+        self._progress_val = max(0.0, min(1.0, float(val)))
+        self.progress.delete("bar")
+        if self._progress_val <= 0.0:
+            return
+        w = self.progress.winfo_width()
+        h = self.progress.winfo_height()
+        fill_w = max(2, int(w * self._progress_val))
+        self.progress.create_rectangle(0, 0, fill_w, h, fill=_ACCENT_CYAN, outline="", tags="bar")
+
     def _set_convert_enabled(self, enabled):
         if enabled:
             self.btn_convert.configure(state="normal", bg=_ACCENT_GREEN, fg="#FFFFFF")
@@ -796,7 +807,7 @@ class IconForgeApp:
             self.listbox.insert(tk.END, os.path.basename(f))
         self.listbox.selection_set(0)
         self._update_preview(self._files[0])
-        self.progress["value"] = 0.0
+        self._set_progress(0.0)
         self._set_convert_enabled(True)
         self.lbl_status.configure(text=f"{len(self._files)} image(s) queued.", fg="#CBD5E1")
 
@@ -807,7 +818,7 @@ class IconForgeApp:
         self.lbl_thumb.configure(image="", text="Preview")
         self.lbl_prev_name.configure(text="No image selected")
         self.lbl_prev_meta.configure(text="PNG, JPG, WebP, BMP & TIFF")
-        self.progress["value"] = 0.0
+        self._set_progress(0.0)
         self._set_convert_enabled(False)
         self.lbl_status.configure(text="Ready  •  Select one or more images to generate .ico / favicon packs.", fg=_TEXT_SECONDARY)
 
@@ -854,7 +865,7 @@ class IconForgeApp:
         out_dir = self._out_dir
         self._is_converting = True
         self._set_convert_enabled(False)
-        self.progress["value"] = 0.0
+        self._set_progress(0.0)
         threading.Thread(
             target=self._convert_worker,
             args=(files_snap, out_dir, sizes, fit_mode, export_mode, site_name),
@@ -892,7 +903,7 @@ class IconForgeApp:
                 except Exception as e:
                     errors.append(f"{os.path.basename(fpath)}: {e}")
                 frac = idx / total
-                self._ui_queue.put(lambda v=frac: self.progress.configure(value=v))
+                self._ui_queue.put(lambda v=frac: self._set_progress(v))
 
             if errors:
                 msg = f"{done}/{total} built. Errors: " + "; ".join(errors[:3])
