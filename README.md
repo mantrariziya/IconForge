@@ -6,6 +6,8 @@
 
 A responsive Fluent Dark Studio utility built with Python, CustomTkinter, and Pillow to convert single or batch images (PNG, JPG, WebP, BMP, TIFF) into crisp multi-resolution 32-bit RGBA PNG-compressed Windows `.ico` files (`16x16` through `256x256`) and complete website favicon packs (`favicon.ico`, Apple Touch, Android Chrome PWA PNGs, `site.webmanifest`, and HTML tags).
 
+![MantOS IconForge Preview](screenshots/preview.png)
+
 ---
 
 ## Why This Project?
@@ -54,6 +56,8 @@ MantOS IconForge/
 └── docs/
     ├── HOW_TO_USE.txt
     └── LICENSE.txt
+└── screenshots/
+    └── preview.png
 ```
 
 ---
