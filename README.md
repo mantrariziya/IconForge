@@ -1,10 +1,10 @@
 # MantOS IconForge
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![CustomTkinter](https://img.shields.io/badge/CustomTkinter-Fluent_UI-2563EB?style=for-the-badge&logo=python&logoColor=white)](https://github.com/TomSchimansky/CustomTkinter)
+[![Tkinter](https://img.shields.io/badge/Tkinter-Fluent_Dark_UI-2563EB?style=for-the-badge&logo=python&logoColor=white)](https://docs.python.org/3/library/tkinter.html)
 [![Pillow](https://img.shields.io/badge/Pillow-RGBA_ICO-059669?style=for-the-badge&logo=python&logoColor=white)](https://python-pillow.org/)
 
-A responsive Fluent Dark Studio utility built with Python, CustomTkinter, and Pillow to convert single or batch images (PNG, JPG, WebP, BMP, TIFF) into crisp multi-resolution 32-bit RGBA PNG-compressed Windows `.ico` files (`16x16` through `256x256`) and complete website favicon packs (`favicon.ico`, Apple Touch, Android Chrome PWA PNGs, `site.webmanifest`, and HTML tags).
+A responsive Fluent Dark Studio utility built with Python, Tkinter, and Pillow to convert single or batch images (PNG, JPG, WebP, BMP, TIFF) into crisp multi-resolution 32-bit RGBA PNG-compressed Windows `.ico` files (`16x16` through `256x256`) and complete website favicon packs (`favicon.ico`, Apple Touch, Android Chrome PWA PNGs, `site.webmanifest`, and HTML tags).
 
 ![MantOS IconForge Preview](screenshots/preview.png)
 
@@ -27,7 +27,7 @@ Standard Pillow `.save(..., format="ICO")` pipelines often lose crispness or str
 | Multi-Resolution ICO Encoder | Packs any selected combination of `16`–`256` px PNG layers into standard `.ico` headers. | Complete |
 | Aspect-Safe Preprocessing | Fit & Pad transparent canvas, center square crop, or stretch with EXIF transpose support. | Complete |
 | Batch & Live Preview | Preview selected image metadata and convert multiple files into `~/Pictures/MantOS IconForge`. | Complete |
-| Fluent Dark Studio UI & CLI | High-DPI CustomTkinter UI with Windows 11 dark titlebar, Help dialog, and `--cli` mode. | Complete |
+| Fluent Dark Studio UI & CLI | High-DPI Tkinter/ttk UI with Windows 11 dark titlebar, Help dialog, and `--cli` mode. | Complete |
 
 ---
 
@@ -35,7 +35,7 @@ Standard Pillow `.save(..., format="ICO")` pipelines often lose crispness or str
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| Desktop UI | `customtkinter` & `tkinter` | Dark Fluent 2-column layout, live thumbnail preview, and Help window |
+| Desktop UI | `tkinter` & `ttk` | Dark Fluent 2-column layout, live thumbnail preview, and Help window |
 | Image & ICO Engine | `Pillow` & `struct` | High-quality LANCZOS resizing and 32-bit PNG-in-ICO binary serialization |
 | Concurrency | `threading` & `queue.Queue` | Background batch icon building with live progress bar updates |
 

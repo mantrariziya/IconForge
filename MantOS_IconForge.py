@@ -25,9 +25,8 @@ import threading
 import subprocess
 import webbrowser
 import tkinter as tk
-from tkinter import filedialog
-from PIL import Image, ImageOps
-ctk = None
+from tkinter import ttk, filedialog
+from PIL import Image, ImageOps, ImageTk
 
 __version__ = "1.0.0"
 __company__ = "MantOS"
@@ -286,16 +285,11 @@ class IconForgeApp:
         "Stretch Square": "stretch",
     }
     EXPORT_MODES = ("Windows .ICO", "Favicon Pack", "Both")
+    _SITE_PLACEHOLDER = "Optional (site.webmanifest)"
 
     def __init__(self):
-        global ctk
-        if ctk is None:
-            import customtkinter as _ctk
-            ctk = _ctk
-        ctk.set_appearance_mode("dark")
-        ctk.set_default_color_theme("blue")
-
-        self.root = ctk.CTk(fg_color=_BG_APP)
+        self.root = tk.Tk()
+        self.root.configure(bg=_BG_APP)
         self.root.title(f"MantOS IconForge v{__version__}")
 
         self._files = []
@@ -305,7 +299,11 @@ class IconForgeApp:
         self._preview_photo = None
         self._size_vars = {}
         self._size_checks = []
+        self._export_mode = "Both"
+        self._mode_btns = {}
+        self._site_has_placeholder = True
 
+        self._configure_styles()
         self._build_ui()
 
         self.root.update_idletasks()
@@ -314,8 +312,8 @@ class IconForgeApp:
         req_h = self.root.winfo_reqheight() + 8
         min_w = min(req_w, sw - 40)
         min_h = min(req_h, sh - 60)
-        w = min(sw - 40, max(min_w, 940))
-        h = min(sh - 60, max(min_h, 640))
+        w = min(sw - 40, max(min_w, 920))
+        h = min(sh - 60, max(min_h, 620))
         self.root.minsize(min_w, min_h)
         self.root.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
 
@@ -327,275 +325,362 @@ class IconForgeApp:
         self.root.after(60, self._poll_ui_queue)
 
     def _font(self, size, weight="normal"):
-        return ctk.CTkFont(family="Segoe UI", size=size, weight=weight)
+        return ("Segoe UI", size, weight) if weight != "normal" else ("Segoe UI", size)
+
+    def _compact_path(self, path, max_len=40):
+        home = os.path.expanduser("~")
+        disp = path.replace(home, "~", 1) if path.startswith(home) else path
+        if len(disp) <= max_len:
+            return disp
+        return "..." + disp[-(max_len - 3):]
+
+    def _configure_styles(self):
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except Exception:
+            pass
+        style.configure(
+            "Dark.TCombobox",
+            fieldbackground=_BG_INPUT,
+            background="#1E293B",
+            foreground=_TEXT_PRIMARY,
+            bordercolor=_BORDER_ACCENT,
+            lightcolor=_BORDER_ACCENT,
+            darkcolor=_BORDER_ACCENT,
+            arrowcolor=_TEXT_PRIMARY,
+            padding=(8, 4),
+        )
+        style.map(
+            "Dark.TCombobox",
+            fieldbackground=[("readonly", _BG_INPUT)],
+            foreground=[("readonly", _TEXT_PRIMARY)],
+            selectbackground=[("readonly", _BG_INPUT)],
+            selectforeground=[("readonly", _TEXT_PRIMARY)],
+        )
+        style.configure(
+            "Dark.Vertical.TScrollbar",
+            background="#1E293B",
+            troughcolor=_BG_INPUT,
+            bordercolor=_BG_INPUT,
+            arrowcolor=_TEXT_SECONDARY,
+        )
+        style.configure(
+            "MantOS.Horizontal.TProgressbar",
+            troughcolor=_BG_INPUT,
+            background=_ACCENT_CYAN,
+            bordercolor=_BORDER,
+            lightcolor=_ACCENT_CYAN,
+            darkcolor=_ACCENT_CYAN,
+            thickness=6,
+        )
+        self.root.option_add("*TCombobox*Listbox.background", _BG_INPUT)
+        self.root.option_add("*TCombobox*Listbox.foreground", _TEXT_PRIMARY)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", _ACCENT_BLUE)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", "#FFFFFF")
+
+    def _make_btn(self, parent, text, cmd, bg, hover, fg=_TEXT_PRIMARY, font_size=10, padx=12, pady=6, width=None):
+        kw = dict(
+            text=text, command=cmd, bg=bg, fg=fg,
+            activebackground=hover, activeforeground=fg, disabledforeground=_TEXT_MUTED,
+            relief=tk.FLAT, bd=0, highlightthickness=0, cursor="hand2",
+            font=self._font(font_size, "bold"), padx=padx, pady=pady,
+        )
+        if width is not None:
+            kw["width"] = width
+        btn = tk.Button(parent, **kw)
+        btn.bind("<Enter>", lambda _e, b=btn, h=hover: b.configure(bg=h) if str(b["state"]) != "disabled" else None)
+        btn.bind("<Leave>", lambda _e, b=btn, c=bg: b.configure(bg=c) if str(b["state"]) != "disabled" else None)
+        return btn
 
     def _build_ui(self):
         self.root.grid_columnconfigure(0, weight=1)
         self.root.grid_rowconfigure(1, weight=1)
 
         # ── Header ──────────────────────────────────────────────────────────
-        hdr = ctk.CTkFrame(self.root, fg_color=_BG_SURFACE, corner_radius=0,
-                           border_width=1, border_color=_BORDER)
+        hdr = tk.Frame(self.root, bg=_BG_SURFACE, highlightthickness=1, highlightbackground=_BORDER)
         hdr.grid(row=0, column=0, sticky="ew")
         hdr.grid_columnconfigure(0, weight=1)
 
-        title_box = ctk.CTkFrame(hdr, fg_color="transparent")
+        title_box = tk.Frame(hdr, bg=_BG_SURFACE)
         title_box.grid(row=0, column=0, sticky="w", padx=(18, 10), pady=10)
-        ctk.CTkLabel(
-            title_box, text="MantOS IconForge", font=self._font(16, "bold"),
-            text_color=_TEXT_PRIMARY, anchor="w"
+        tk.Label(
+            title_box, text="MantOS IconForge", font=self._font(15, "bold"),
+            bg=_BG_SURFACE, fg=_TEXT_PRIMARY, anchor="w"
         ).pack(anchor="w")
-        ctk.CTkLabel(
+        tk.Label(
             title_box, text="Windows .ICO & Web Favicon Studio",
-            font=self._font(10), text_color=_TEXT_SECONDARY, anchor="w"
-        ).pack(anchor="w")
+            font=self._font(9), bg=_BG_SURFACE, fg=_TEXT_SECONDARY, anchor="w"
+        ).pack(anchor="w", pady=(1, 0))
 
-        ctk.CTkLabel(
-            hdr, text=f"v{__version__}", font=self._font(10, "bold"),
-            fg_color="#1E3A8A", text_color="#93C5FD", corner_radius=7, padx=10, pady=4
+        tk.Label(
+            hdr, text=f"v{__version__}", font=self._font(9, "bold"),
+            bg="#1E3A8A", fg="#93C5FD", padx=11, pady=4
         ).grid(row=0, column=1, sticky="e", padx=(0, 18), pady=10)
 
         # ── Main 2-Column Workspace ─────────────────────────────────────────
-        main = ctk.CTkFrame(self.root, fg_color="transparent")
-        main.grid(row=1, column=0, sticky="nsew", padx=16, pady=(12, 8))
+        main = tk.Frame(self.root, bg=_BG_APP)
+        main.grid(row=1, column=0, sticky="nsew", padx=16, pady=(12, 10))
         main.grid_columnconfigure(0, weight=1)
-        main.grid_columnconfigure(1, weight=0)
+        main.grid_columnconfigure(1, weight=0, minsize=380)
         main.grid_rowconfigure(0, weight=1)
 
         # Left Panel: Input Queue & Preview
-        left = ctk.CTkFrame(main, fg_color=_BG_CARD, corner_radius=12,
-                            border_width=1, border_color=_BORDER)
+        left = tk.Frame(main, bg=_BG_CARD, highlightthickness=1, highlightbackground=_BORDER)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         left.grid_columnconfigure(0, weight=1)
         left.grid_rowconfigure(1, weight=1)
 
-        top_row = ctk.CTkFrame(left, fg_color="transparent")
+        top_row = tk.Frame(left, bg=_BG_CARD)
         top_row.grid(row=0, column=0, sticky="ew", padx=14, pady=(12, 8))
         top_row.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(
-            top_row, text="Source Images", font=self._font(13, "bold"),
-            text_color=_TEXT_PRIMARY, anchor="w"
+        tk.Label(
+            top_row, text="Source Images", font=self._font(12, "bold"),
+            bg=_BG_CARD, fg=_TEXT_PRIMARY, anchor="w"
         ).grid(row=0, column=0, sticky="w")
 
-        file_btns = ctk.CTkFrame(top_row, fg_color="transparent")
+        file_btns = tk.Frame(top_row, bg=_BG_CARD)
         file_btns.grid(row=0, column=1, sticky="e")
-        ctk.CTkButton(
-            file_btns, text="Browse", width=88, height=28, corner_radius=7,
-            fg_color=_ACCENT_BLUE, hover_color=_ACCENT_BLUE_HOVER, text_color="#FFFFFF",
-            font=self._font(11, "bold"), command=self._browse
+        self._make_btn(
+            file_btns, "Browse", self._browse,
+            bg=_ACCENT_BLUE, hover=_ACCENT_BLUE_HOVER, fg="#FFFFFF", font_size=9, padx=14, pady=4
         ).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(
-            file_btns, text="Clear", width=56, height=28, corner_radius=7,
-            fg_color="#1E293B", hover_color=_BORDER_ACCENT, text_color=_TEXT_SECONDARY,
-            font=self._font(11, "bold"), command=self._clear_files
+        self._make_btn(
+            file_btns, "Clear", self._clear_files,
+            bg="#1E293B", hover=_BORDER_ACCENT, fg=_TEXT_SECONDARY, font_size=9, padx=12, pady=4
         ).pack(side="left")
 
-        list_wrap = ctk.CTkFrame(left, fg_color=_BG_INPUT, corner_radius=10,
-                                 border_width=1, border_color=_BORDER_ACCENT)
+        list_wrap = tk.Frame(left, bg=_BG_INPUT, highlightthickness=1, highlightbackground=_BORDER_ACCENT)
         list_wrap.grid(row=1, column=0, sticky="nsew", padx=14, pady=(0, 10))
         list_wrap.grid_columnconfigure(0, weight=1)
         list_wrap.grid_rowconfigure(0, weight=1)
 
         self.listbox = tk.Listbox(
-            list_wrap, bg=_BG_INPUT, fg=_TEXT_PRIMARY, font=("Segoe UI", 10),
+            list_wrap, bg=_BG_INPUT, fg=_TEXT_PRIMARY, font=self._font(10),
             relief=tk.FLAT, selectbackground=_ACCENT_BLUE, selectforeground="#FFFFFF",
-            borderwidth=0, highlightthickness=0, height=6
+            borderwidth=0, highlightthickness=0, height=7
         )
-        sb = ctk.CTkScrollbar(list_wrap, orientation="vertical", command=self.listbox.yview)
+        sb = ttk.Scrollbar(list_wrap, orient="vertical", command=self.listbox.yview, style="Dark.Vertical.TScrollbar")
         self.listbox.configure(yscrollcommand=sb.set)
         self.listbox.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=8)
         sb.grid(row=0, column=1, sticky="ns", padx=(4, 6), pady=8)
         self.listbox.bind("<<ListboxSelect>>", self._on_select_file)
 
         # Clean Compact Preview Strip
-        prev_card = ctk.CTkFrame(left, fg_color=_BG_SURFACE, corner_radius=10,
-                                 border_width=1, border_color=_BORDER)
+        prev_card = tk.Frame(left, bg=_BG_SURFACE, highlightthickness=1, highlightbackground=_BORDER)
         prev_card.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 14))
         prev_card.grid_columnconfigure(1, weight=1)
 
-        self.lbl_thumb = ctk.CTkLabel(
-            prev_card, text="Preview", width=68, height=68, corner_radius=8,
-            fg_color=_BG_INPUT, text_color=_TEXT_MUTED, font=self._font(10)
+        thumb_box = tk.Frame(prev_card, bg=_BG_INPUT, width=80, height=80, highlightthickness=1, highlightbackground=_BORDER_ACCENT)
+        thumb_box.grid(row=0, column=0, padx=10, pady=10)
+        thumb_box.grid_propagate(False)
+        thumb_box.grid_columnconfigure(0, weight=1)
+        thumb_box.grid_rowconfigure(0, weight=1)
+        self.lbl_thumb = tk.Label(
+            thumb_box, text="Preview", bg=_BG_INPUT, fg=_TEXT_MUTED, font=self._font(8)
         )
-        self.lbl_thumb.grid(row=0, column=0, padx=10, pady=10)
+        self.lbl_thumb.grid(row=0, column=0, sticky="nsew")
 
-        prev_info = ctk.CTkFrame(prev_card, fg_color="transparent")
-        prev_info.grid(row=0, column=1, sticky="ew", padx=(0, 12), pady=10)
+        prev_info = tk.Frame(prev_card, bg=_BG_SURFACE)
+        prev_info.grid(row=0, column=1, sticky="ew", padx=(2, 12), pady=10)
         prev_info.grid_columnconfigure(0, weight=1)
-        self.lbl_prev_name = ctk.CTkLabel(
-            prev_info, text="No image selected", font=self._font(12, "bold"),
-            text_color=_TEXT_PRIMARY, anchor="w", wraplength=320
+        self.lbl_prev_name = tk.Label(
+            prev_info, text="No image selected", font=self._font(11, "bold"),
+            bg=_BG_SURFACE, fg=_TEXT_PRIMARY, anchor="w"
         )
         self.lbl_prev_name.grid(row=0, column=0, sticky="ew")
-        self.lbl_prev_meta = ctk.CTkLabel(
+        self.lbl_prev_meta = tk.Label(
             prev_info, text="PNG, JPG, WebP, BMP & TIFF",
-            font=self._font(11), text_color=_TEXT_SECONDARY, anchor="w", justify="left", wraplength=320
+            font=self._font(9), bg=_BG_SURFACE, fg=_TEXT_SECONDARY, anchor="w"
         )
-        self.lbl_prev_meta.grid(row=1, column=0, sticky="ew", pady=(2, 0))
+        self.lbl_prev_meta.grid(row=1, column=0, sticky="ew", pady=(3, 0))
 
         # Right Panel: Tidy Form Settings
-        right = ctk.CTkFrame(main, fg_color=_BG_CARD, corner_radius=12,
-                             border_width=1, border_color=_BORDER)
+        right = tk.Frame(main, bg=_BG_CARD, highlightthickness=1, highlightbackground=_BORDER)
         right.grid(row=0, column=1, sticky="nsew")
         right.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(
-            right, text="Export Settings", font=self._font(13, "bold"),
-            text_color=_TEXT_PRIMARY, anchor="w"
-        ).grid(row=0, column=0, sticky="w", padx=14, pady=(12, 6))
+        tk.Label(
+            right, text="Export Settings", font=self._font(12, "bold"),
+            bg=_BG_CARD, fg=_TEXT_PRIMARY, anchor="w"
+        ).grid(row=0, column=0, sticky="w", padx=14, pady=(12, 8))
 
-        self.seg_export = ctk.CTkSegmentedButton(
-            right, values=list(self.EXPORT_MODES), corner_radius=8, height=28,
-            fg_color=_BG_INPUT, selected_color=_ACCENT_BLUE, selected_hover_color=_ACCENT_BLUE_HOVER,
-            unselected_color=_BG_INPUT, unselected_hover_color="#1E293B",
-            text_color=_TEXT_PRIMARY, font=self._font(11, "bold"),
-            command=self._on_export_mode_change
-        )
-        self.seg_export.set("Both")
-        self.seg_export.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 3))
+        seg_wrap = tk.Frame(right, bg=_BG_INPUT, highlightthickness=1, highlightbackground=_BORDER_ACCENT)
+        seg_wrap.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 4))
+        for idx, mode_name in enumerate(self.EXPORT_MODES):
+            seg_wrap.grid_columnconfigure(idx, weight=1)
+            b = tk.Button(
+                seg_wrap, text=mode_name, relief=tk.FLAT, bd=0, highlightthickness=0, cursor="hand2",
+                font=self._font(9, "bold"), pady=6, padx=8,
+                command=lambda m=mode_name: self._on_export_mode_change(m)
+            )
+            b.grid(row=0, column=idx, sticky="ew")
+            self._mode_btns[mode_name] = b
+        self._refresh_mode_buttons()
 
-        self.lbl_mode_note = ctk.CTkLabel(
+        self.lbl_mode_note = tk.Label(
             right, text="Exports .ico + full web favicon folder",
-            font=self._font(10), text_color=_TEXT_MUTED, anchor="w"
+            font=self._font(9), bg=_BG_CARD, fg=_TEXT_MUTED, anchor="w"
         )
-        self.lbl_mode_note.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 8))
+        self.lbl_mode_note.grid(row=2, column=0, sticky="ew", padx=14, pady=(2, 10))
 
-        ctk.CTkLabel(
-            right, text="ICO Resolutions", font=self._font(10, "bold"),
-            text_color=_TEXT_SECONDARY, anchor="w"
+        tk.Label(
+            right, text="ICO Resolutions", font=self._font(9, "bold"),
+            bg=_BG_CARD, fg=_TEXT_SECONDARY, anchor="w"
         ).grid(row=3, column=0, sticky="w", padx=14)
 
-        res_grid = ctk.CTkFrame(right, fg_color=_BG_SURFACE, corner_radius=9,
-                                border_width=1, border_color=_BORDER)
-        res_grid.grid(row=4, column=0, sticky="ew", padx=14, pady=(3, 10))
+        res_grid = tk.Frame(right, bg=_BG_SURFACE, highlightthickness=1, highlightbackground=_BORDER)
+        res_grid.grid(row=4, column=0, sticky="ew", padx=14, pady=(4, 12))
         for col in range(4):
             res_grid.grid_columnconfigure(col, weight=1)
 
         for idx, sz in enumerate(_ALL_SIZES):
             var = tk.BooleanVar(value=(sz in _DEFAULT_SIZES))
             self._size_vars[sz] = var
-            cb = ctk.CTkCheckBox(
-                res_grid, text=f"{sz}", variable=var, width=54,
-                font=self._font(10), text_color=_TEXT_PRIMARY,
-                fg_color=_ACCENT_BLUE, hover_color=_ACCENT_BLUE_HOVER,
-                border_color=_BORDER_ACCENT, checkbox_width=16, checkbox_height=16
+            cb = tk.Checkbutton(
+                res_grid, text=f"{sz}", variable=var,
+                bg=_BG_SURFACE, fg=_TEXT_PRIMARY, selectcolor=_BG_INPUT,
+                activebackground=_BG_SURFACE, activeforeground=_TEXT_PRIMARY,
+                font=self._font(9), bd=0, highlightthickness=0, cursor="hand2", anchor="w"
             )
-            cb.grid(row=idx // 4, column=idx % 4, sticky="w", padx=8, pady=5)
+            cb.grid(row=idx // 4, column=idx % 4, sticky="w", padx=10, pady=5)
             self._size_checks.append(cb)
 
         # Clean 2-column Form for Aspect Fit + Site Name
-        form = ctk.CTkFrame(right, fg_color="transparent")
-        form.grid(row=5, column=0, sticky="ew", padx=14, pady=(0, 10))
+        form = tk.Frame(right, bg=_BG_CARD)
+        form.grid(row=5, column=0, sticky="ew", padx=14, pady=(0, 12))
         form.grid_columnconfigure(1, weight=1)
 
-        ctk.CTkLabel(form, text="Aspect Fit:", font=self._font(10, "bold"),
-                     text_color=_TEXT_SECONDARY).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=(0, 8))
-        self.cmb_fit = ctk.CTkOptionMenu(
-            form, values=list(self.FIT_OPTIONS.keys()), height=28, corner_radius=8,
-            fg_color=_BG_INPUT, button_color="#1E293B", button_hover_color=_ACCENT_BLUE,
-            text_color=_TEXT_PRIMARY, font=self._font(11)
+        tk.Label(form, text="Aspect Fit:", font=self._font(9, "bold"),
+                 bg=_BG_CARD, fg=_TEXT_SECONDARY).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=(0, 8))
+        self.cmb_fit = ttk.Combobox(
+            form, values=list(self.FIT_OPTIONS.keys()), state="readonly",
+            style="Dark.TCombobox", font=self._font(10)
         )
         self.cmb_fit.set("Fit & Pad (Transparent)")
         self.cmb_fit.grid(row=0, column=1, sticky="ew", pady=(0, 8))
 
-        ctk.CTkLabel(form, text="Site Name:", font=self._font(10, "bold"),
-                     text_color=_TEXT_SECONDARY).grid(row=1, column=0, sticky="w", padx=(0, 10))
-        self.entry_site_name = ctk.CTkEntry(
-            form, placeholder_text="Optional (site.webmanifest)", height=28, corner_radius=8,
-            fg_color=_BG_INPUT, border_color=_BORDER_ACCENT, text_color=_TEXT_PRIMARY,
-            placeholder_text_color=_TEXT_MUTED, font=self._font(11)
+        tk.Label(form, text="Site Name:", font=self._font(9, "bold"),
+                 bg=_BG_CARD, fg=_TEXT_SECONDARY).grid(row=1, column=0, sticky="w", padx=(0, 10))
+        entry_wrap = tk.Frame(form, bg=_BG_INPUT, highlightthickness=1, highlightbackground=_BORDER_ACCENT)
+        entry_wrap.grid(row=1, column=1, sticky="ew")
+        entry_wrap.grid_columnconfigure(0, weight=1)
+        self.entry_site_name = tk.Entry(
+            entry_wrap, bg=_BG_INPUT, fg=_TEXT_MUTED, insertbackground=_TEXT_PRIMARY,
+            relief=tk.FLAT, bd=0, highlightthickness=0, font=self._font(10),
+            disabledbackground="#090F1D", disabledforeground=_TEXT_MUTED
         )
-        self.entry_site_name.grid(row=1, column=1, sticky="ew")
+        self.entry_site_name.insert(0, self._SITE_PLACEHOLDER)
+        self.entry_site_name.grid(row=0, column=0, sticky="ew", padx=8, pady=5)
+        self.entry_site_name.bind("<FocusIn>", self._on_site_focus_in)
+        self.entry_site_name.bind("<FocusOut>", self._on_site_focus_out)
 
         # Output Folder Card
-        out_card = ctk.CTkFrame(right, fg_color=_BG_SURFACE, corner_radius=9,
-                                border_width=1, border_color=_BORDER)
+        out_card = tk.Frame(right, bg=_BG_SURFACE, highlightthickness=1, highlightbackground=_BORDER)
         out_card.grid(row=6, column=0, sticky="ew", padx=14, pady=(0, 14))
         out_card.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(
-            out_card, text="Output Folder", font=self._font(10, "bold"),
-            text_color=_TEXT_SECONDARY, anchor="w"
-        ).grid(row=0, column=0, sticky="w", padx=10, pady=(7, 2))
-        self.lbl_outdir = ctk.CTkLabel(
-            out_card, text=self._out_dir, font=self._font(10), text_color=_TEXT_PRIMARY,
-            anchor="w", justify="left", wraplength=260
+        tk.Label(
+            out_card, text="Output Folder", font=self._font(9, "bold"),
+            bg=_BG_SURFACE, fg=_TEXT_SECONDARY, anchor="w"
+        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 2))
+        self.lbl_outdir = tk.Label(
+            out_card, text=self._compact_path(self._out_dir), font=self._font(9),
+            bg=_BG_SURFACE, fg=_TEXT_PRIMARY, anchor="w"
         )
-        self.lbl_outdir.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 6))
+        self.lbl_outdir.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 8))
 
-        out_btns = ctk.CTkFrame(out_card, fg_color="transparent")
-        out_btns.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 8))
+        out_btns = tk.Frame(out_card, bg=_BG_SURFACE)
+        out_btns.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 10))
         out_btns.grid_columnconfigure(0, weight=1)
         out_btns.grid_columnconfigure(1, weight=1)
-        ctk.CTkButton(
-            out_btns, text="Change", width=70, height=26, corner_radius=7,
-            fg_color="#1E293B", hover_color=_BORDER_ACCENT, text_color=_TEXT_PRIMARY,
-            font=self._font(10, "bold"), command=self._change_outdir
+        self._make_btn(
+            out_btns, "Change", self._change_outdir,
+            bg="#1E293B", hover=_BORDER_ACCENT, fg=_TEXT_PRIMARY, font_size=9, pady=4
         ).grid(row=0, column=0, sticky="ew", padx=(0, 6))
-        ctk.CTkButton(
-            out_btns, text="Open Folder", width=85, height=26, corner_radius=7,
-            fg_color="#1E293B", hover_color=_ACCENT_BLUE, text_color="#93C5FD",
-            font=self._font(10, "bold"), command=lambda: _open_folder(self._out_dir)
+        self._make_btn(
+            out_btns, "Open Folder", lambda: _open_folder(self._out_dir),
+            bg="#1E293B", hover=_ACCENT_BLUE, fg="#93C5FD", font_size=9, pady=4
         ).grid(row=0, column=1, sticky="ew")
 
         # ── Bottom Action Bar ───────────────────────────────────────────────
-        bottom = ctk.CTkFrame(self.root, fg_color=_BG_CARD, corner_radius=12,
-                              border_width=1, border_color=_BORDER)
-        bottom.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 5))
+        bottom = tk.Frame(self.root, bg=_BG_CARD, highlightthickness=1, highlightbackground=_BORDER)
+        bottom.grid(row=2, column=0, sticky="ew", padx=16, pady=(0, 6))
         bottom.grid_columnconfigure(0, weight=1)
 
-        self.progress = ctk.CTkProgressBar(bottom, height=5, corner_radius=3,
-                                           fg_color=_BG_INPUT, progress_color=_ACCENT_CYAN)
-        self.progress.grid(row=0, column=0, sticky="ew", padx=14, pady=(8, 4))
-        self.progress.set(0)
-
-        self.lbl_status = ctk.CTkLabel(
-            bottom, text="Ready  •  Select one or more images to generate .ico / favicon packs.",
-            font=self._font(11), text_color=_TEXT_SECONDARY, anchor="w"
+        self.progress = ttk.Progressbar(
+            bottom, mode="determinate", maximum=1.0, value=0.0,
+            style="MantOS.Horizontal.TProgressbar"
         )
-        self.lbl_status.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 6))
+        self.progress.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 6))
 
-        btn_bar = ctk.CTkFrame(bottom, fg_color="transparent")
-        btn_bar.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 10))
+        self.lbl_status = tk.Label(
+            bottom, text="Ready  •  Select one or more images to generate .ico / favicon packs.",
+            font=self._font(10), bg=_BG_CARD, fg=_TEXT_SECONDARY, anchor="w"
+        )
+        self.lbl_status.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 8))
+
+        btn_bar = tk.Frame(bottom, bg=_BG_CARD)
+        btn_bar.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 12))
         btn_bar.grid_columnconfigure(0, weight=3)
         btn_bar.grid_columnconfigure(1, weight=1)
         btn_bar.grid_columnconfigure(2, weight=1)
 
-        self.btn_convert = ctk.CTkButton(
-            btn_bar, text="Build Icons & Favicons", width=150, height=34, corner_radius=8,
-            fg_color="#1E293B", hover_color=_ACCENT_GREEN_HOVER, text_color=_TEXT_MUTED,
-            font=self._font(12, "bold"), state="disabled", command=self._start_convert
+        self.btn_convert = self._make_btn(
+            btn_bar, "Build Icons & Favicons", self._start_convert,
+            bg="#1E293B", hover=_ACCENT_GREEN_HOVER, fg=_TEXT_MUTED, font_size=10, pady=7
         )
+        self.btn_convert.configure(state="disabled")
         self.btn_convert.grid(row=0, column=0, sticky="ew", padx=(0, 6))
 
-        ctk.CTkButton(
-            btn_bar, text="Help", width=70, height=34, corner_radius=8,
-            fg_color="#1E3A8A", hover_color=_ACCENT_BLUE, text_color="#E2E8F0",
-            font=self._font(12, "bold"), command=self._open_help
+        self._make_btn(
+            btn_bar, "Help", self._open_help,
+            bg="#1E3A8A", hover=_ACCENT_BLUE, fg="#E2E8F0", font_size=10, pady=7
         ).grid(row=0, column=1, sticky="ew", padx=(0, 6))
 
-        ctk.CTkButton(
-            btn_bar, text="Exit", width=70, height=34, corner_radius=8,
-            fg_color="#1E293B", hover_color=_BORDER_ACCENT, text_color="#CBD5E1",
-            font=self._font(12, "bold"), command=self.root.destroy
+        self._make_btn(
+            btn_bar, "Exit", self.root.destroy,
+            bg="#1E293B", hover=_BORDER_ACCENT, fg="#CBD5E1", font_size=10, pady=7
         ).grid(row=0, column=2, sticky="ew")
 
         # ── Footer ──────────────────────────────────────────────────────────
-        ftr = ctk.CTkFrame(self.root, fg_color="transparent")
-        ftr.grid(row=3, column=0, sticky="ew", padx=16, pady=(0, 6))
+        ftr = tk.Frame(self.root, bg=_BG_APP)
+        ftr.grid(row=3, column=0, sticky="ew", padx=16, pady=(0, 8))
         ftr.grid_columnconfigure(0, weight=1)
 
-        l_ftr = ctk.CTkLabel(ftr, text="© 2026 | A product by MantOS", font=self._font(10),
-                             text_color="#60A5FA", cursor="hand2")
+        l_ftr = tk.Label(ftr, text="© 2026 | A product by MantOS", font=self._font(9),
+                         bg=_BG_APP, fg="#60A5FA", cursor="hand2")
         l_ftr.grid(row=0, column=0, sticky="w")
         l_ftr.bind("<Button-1>", lambda _e: webbrowser.open("https://mantos.in/"))
 
-        r_ftr = ctk.CTkLabel(ftr, text="Developed By - Mantra Riziya", font=self._font(10, "bold"),
-                             text_color=_TEXT_SECONDARY, cursor="hand2")
+        r_ftr = tk.Label(ftr, text="Developed By - Mantra Riziya", font=self._font(9, "bold"),
+                         bg=_BG_APP, fg=_TEXT_SECONDARY, cursor="hand2")
         r_ftr.grid(row=0, column=1, sticky="e")
         r_ftr.bind("<Button-1>", lambda _e: webbrowser.open("https://github.com/mantrariziya"))
 
+    def _refresh_mode_buttons(self):
+        for m, b in self._mode_btns.items():
+            if m == self._export_mode:
+                b.configure(bg=_ACCENT_BLUE, fg="#FFFFFF", activebackground=_ACCENT_BLUE_HOVER)
+            else:
+                b.configure(bg=_BG_INPUT, fg=_TEXT_PRIMARY, activebackground="#1E293B")
+
+    def _on_site_focus_in(self, _e):
+        if self._site_has_placeholder:
+            self.entry_site_name.delete(0, tk.END)
+            self.entry_site_name.configure(fg=_TEXT_PRIMARY)
+            self._site_has_placeholder = False
+
+    def _on_site_focus_out(self, _e):
+        if not self.entry_site_name.get().strip():
+            self.entry_site_name.delete(0, tk.END)
+            self.entry_site_name.insert(0, self._SITE_PLACEHOLDER)
+            self.entry_site_name.configure(fg=_TEXT_MUTED)
+            self._site_has_placeholder = True
+
     def _on_export_mode_change(self, val):
+        self._export_mode = val
+        self._refresh_mode_buttons()
         if val == "Windows .ICO":
             self.lbl_mode_note.configure(text="Exports single/batch Windows .ico files")
             self.btn_convert.configure(text="Build ICO Files")
@@ -616,7 +701,7 @@ class IconForgeApp:
             self.entry_site_name.configure(state="normal")
 
     def _open_help(self):
-        hw = ctk.CTkToplevel(self.root, fg_color=_BG_APP)
+        hw = tk.Toplevel(self.root, bg=_BG_APP)
         hw.title("Help - MantOS IconForge")
         hw.transient(self.root)
         hw.grab_set()
@@ -626,25 +711,31 @@ class IconForgeApp:
         _apply_dwm_dark_titlebar(hw)
         hw.after(260, lambda: (_apply_mantos_icon(hw), _apply_dwm_dark_titlebar(hw)))
 
-        hcard = ctk.CTkFrame(hw, fg_color=_BG_CARD, corner_radius=12,
-                             border_width=1, border_color=_BORDER)
+        hcard = tk.Frame(hw, bg=_BG_CARD, highlightthickness=1, highlightbackground=_BORDER)
         hcard.grid(row=0, column=0, sticky="nsew", padx=16, pady=16)
         hcard.grid_columnconfigure(0, weight=1)
         hcard.grid_rowconfigure(2, weight=1)
 
-        ctk.CTkLabel(hcard, text="MantOS IconForge - How to Use", font=self._font(15, "bold"),
-                     text_color=_TEXT_PRIMARY, anchor="w").grid(row=0, column=0, sticky="ew", padx=16, pady=(14, 2))
-        ctk.CTkLabel(hcard, text="Windows .ICO & Complete Website Favicon Pack Generator", font=self._font(11),
-                     text_color=_TEXT_SECONDARY, anchor="w").grid(row=1, column=0, sticky="ew", padx=16, pady=(0, 10))
+        tk.Label(hcard, text="MantOS IconForge - How to Use", font=self._font(14, "bold"),
+                 bg=_BG_CARD, fg=_TEXT_PRIMARY, anchor="w").grid(row=0, column=0, sticky="ew", padx=16, pady=(14, 2))
+        tk.Label(hcard, text="Windows .ICO & Complete Website Favicon Pack Generator", font=self._font(10),
+                 bg=_BG_CARD, fg=_TEXT_SECONDARY, anchor="w").grid(row=1, column=0, sticky="ew", padx=16, pady=(0, 10))
 
-        hbox = ctk.CTkTextbox(
-            hcard, corner_radius=10, fg_color=_BG_INPUT, text_color="#E2E8F0",
-            border_width=1, border_color=_BORDER_ACCENT, font=self._font(12), wrap="word"
+        box_wrap = tk.Frame(hcard, bg=_BG_INPUT, highlightthickness=1, highlightbackground=_BORDER_ACCENT)
+        box_wrap.grid(row=2, column=0, sticky="nsew", padx=16)
+        box_wrap.grid_columnconfigure(0, weight=1)
+        box_wrap.grid_rowconfigure(0, weight=1)
+        hbox = tk.Text(
+            box_wrap, bg=_BG_INPUT, fg="#E2E8F0", relief=tk.FLAT, bd=0, highlightthickness=0,
+            font=self._font(10), wrap="word", padx=10, pady=10
         )
-        hbox.grid(row=2, column=0, sticky="nsew", padx=16)
+        hsb = ttk.Scrollbar(box_wrap, orient="vertical", command=hbox.yview, style="Dark.Vertical.TScrollbar")
+        hbox.configure(yscrollcommand=hsb.set)
+        hbox.grid(row=0, column=0, sticky="nsew")
+        hsb.grid(row=0, column=1, sticky="ns")
         hbox.insert("1.0", (
             "MantOS IconForge - How to Use\n\n"
-            "1. Click Browse Images to select one or more source images (PNG, JPG, WebP, BMP, or TIFF).\n"
+            "1. Click Browse to select one or more source images (PNG, JPG, WebP, BMP, or TIFF).\n"
             "2. Choose Export Target:\n"
             "   - Windows .ICO: Generates <name>.ico with your checked icon sizes (default: 16, 32, 48, 256 px).\n"
             "   - Favicon Pack: Generates a complete website folder containing:\n"
@@ -655,7 +746,7 @@ class IconForgeApp:
             "     * mstile-150x150.png\n"
             "     * site.webmanifest & favicon-tags.txt (ready-to-paste HTML links)\n"
             "   - Both: Generates both the Windows .ico and the complete Favicon Pack folder.\n"
-            "3. Choose Non-Square Handling (Fit & Pad Transparent, Center Square Crop, or Stretch).\n"
+            "3. Choose Aspect Fit handling (Fit & Pad Transparent, Center Square Crop, or Stretch).\n"
             "4. Click Build to generate files into Pictures\\MantOS IconForge and open the output folder.\n\n"
             "CLI Mode:\n"
             "- MantOS - IconForge.exe --cli <input.png> [output.ico]\n"
@@ -663,15 +754,14 @@ class IconForgeApp:
         ))
         hbox.configure(state="disabled")
 
-        ctk.CTkButton(
-            hcard, text="Close", width=100, height=34, corner_radius=8,
-            fg_color=_ACCENT_BLUE, hover_color=_ACCENT_BLUE_HOVER, text_color="#FFFFFF",
-            font=self._font(12, "bold"), command=hw.destroy
+        self._make_btn(
+            hcard, "Close", hw.destroy,
+            bg=_ACCENT_BLUE, hover=_ACCENT_BLUE_HOVER, fg="#FFFFFF", font_size=10, pady=7
         ).grid(row=3, column=0, sticky="ew", padx=16, pady=(12, 14))
 
         hw.update_idletasks()
         psw, psh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
-        rw, rh = min(max(580, hw.winfo_reqwidth() + 16), psw - 60), min(max(440, hw.winfo_reqheight() + 16), psh - 60)
+        rw, rh = min(max(620, hw.winfo_reqwidth() + 16), psw - 60), min(max(450, hw.winfo_reqheight() + 16), psh - 60)
         hw.minsize(rw, rh)
         hw.geometry(f"{rw}x{rh}+{(psw - rw) // 2}+{(psh - rh) // 2}")
 
@@ -689,9 +779,9 @@ class IconForgeApp:
 
     def _set_convert_enabled(self, enabled):
         if enabled:
-            self.btn_convert.configure(state="normal", fg_color=_ACCENT_GREEN, text_color="#FFFFFF")
+            self.btn_convert.configure(state="normal", bg=_ACCENT_GREEN, fg="#FFFFFF")
         else:
-            self.btn_convert.configure(state="disabled", fg_color="#1E293B", text_color=_TEXT_MUTED)
+            self.btn_convert.configure(state="disabled", bg="#1E293B", fg=_TEXT_MUTED)
 
     def _browse(self):
         files = filedialog.askopenfilenames(
@@ -706,20 +796,20 @@ class IconForgeApp:
             self.listbox.insert(tk.END, os.path.basename(f))
         self.listbox.selection_set(0)
         self._update_preview(self._files[0])
-        self.progress.set(0)
+        self.progress["value"] = 0.0
         self._set_convert_enabled(True)
-        self.lbl_status.configure(text=f"{len(self._files)} image(s) queued.", text_color="#CBD5E1")
+        self.lbl_status.configure(text=f"{len(self._files)} image(s) queued.", fg="#CBD5E1")
 
     def _clear_files(self):
         self._files = []
         self.listbox.delete(0, tk.END)
         self._preview_photo = None
-        self.lbl_thumb.configure(image=None, text="Preview")
+        self.lbl_thumb.configure(image="", text="Preview")
         self.lbl_prev_name.configure(text="No image selected")
         self.lbl_prev_meta.configure(text="PNG, JPG, WebP, BMP & TIFF")
-        self.progress.set(0)
+        self.progress["value"] = 0.0
         self._set_convert_enabled(False)
-        self.lbl_status.configure(text="Ready  •  Select one or more images to generate .ico / favicon packs.", text_color=_TEXT_SECONDARY)
+        self.lbl_status.configure(text="Ready  •  Select one or more images to generate .ico / favicon packs.", fg=_TEXT_SECONDARY)
 
     def _on_select_file(self, _evt):
         sel = self.listbox.curselection()
@@ -732,8 +822,8 @@ class IconForgeApp:
                 w, h = img.size
                 mode = img.mode
                 sq = _prepare_square_rgba(img, fit_mode="fit")
-                thumb = sq.resize((60, 60), Image.LANCZOS)
-                self._preview_photo = ctk.CTkImage(light_image=thumb, dark_image=thumb, size=(60, 60))
+                thumb = sq.resize((72, 72), Image.LANCZOS)
+                self._preview_photo = ImageTk.PhotoImage(thumb)
                 self.lbl_thumb.configure(image=self._preview_photo, text="")
                 self.lbl_prev_name.configure(text=os.path.basename(path))
                 self.lbl_prev_meta.configure(text=f"Source: {w} x {h} px  •  Mode: {mode}")
@@ -748,23 +838,23 @@ class IconForgeApp:
         )
         if d:
             self._out_dir = d
-            self.lbl_outdir.configure(text=d)
+            self.lbl_outdir.configure(text=self._compact_path(d))
 
     def _start_convert(self):
         if self._is_converting or not self._files:
             return
-        export_mode = self.seg_export.get()
+        export_mode = self._export_mode
         sizes = [sz for sz, var in self._size_vars.items() if var.get()]
         if export_mode in ("Windows .ICO", "Both") and not sizes:
-            self.lbl_status.configure(text="Select at least one resolution checkbox for .ICO.", text_color="#F87171")
+            self.lbl_status.configure(text="Select at least one resolution checkbox for .ICO.", fg="#F87171")
             return
         fit_mode = self.FIT_OPTIONS.get(self.cmb_fit.get(), "fit")
-        site_name = self.entry_site_name.get().strip()
+        site_name = "" if self._site_has_placeholder else self.entry_site_name.get().strip()
         files_snap = list(self._files)
         out_dir = self._out_dir
         self._is_converting = True
         self._set_convert_enabled(False)
-        self.progress.set(0)
+        self.progress["value"] = 0.0
         threading.Thread(
             target=self._convert_worker,
             args=(files_snap, out_dir, sizes, fit_mode, export_mode, site_name),
@@ -787,7 +877,7 @@ class IconForgeApp:
                     suffix += 1
                 used_names.add(cand.lower())
                 self._ui_queue.put(lambda n=os.path.basename(fpath), i=idx, t=total: self.lbl_status.configure(
-                    text=f"Generating ({i}/{t}): {n}...", text_color="#60A5FA"
+                    text=f"Generating ({i}/{t}): {n}...", fg="#60A5FA"
                 ))
                 try:
                     if export_mode in ("Windows .ICO", "Both"):
@@ -802,18 +892,18 @@ class IconForgeApp:
                 except Exception as e:
                     errors.append(f"{os.path.basename(fpath)}: {e}")
                 frac = idx / total
-                self._ui_queue.put(lambda v=frac: self.progress.set(v))
+                self._ui_queue.put(lambda v=frac: self.progress.configure(value=v))
 
             if errors:
                 msg = f"{done}/{total} built. Errors: " + "; ".join(errors[:3])
-                self._ui_queue.put(lambda m=msg: self.lbl_status.configure(text=m, text_color="#F87171"))
+                self._ui_queue.put(lambda m=msg: self.lbl_status.configure(text=m, fg="#F87171"))
             else:
                 self._ui_queue.put(lambda d=done, o=out_dir, m=export_mode: self.lbl_status.configure(
-                    text=f"[OK] {d} item(s) exported ({m}) -> {o}", text_color="#34D399"
+                    text=f"[OK] {d} item(s) exported ({m}) -> {o}", fg="#34D399"
                 ))
                 self._ui_queue.put(lambda o=out_dir: _open_folder(o))
         except Exception as e:
-            self._ui_queue.put(lambda err=str(e): self.lbl_status.configure(text=f"Output error: {err}", text_color="#F87171"))
+            self._ui_queue.put(lambda err=str(e): self.lbl_status.configure(text=f"Output error: {err}", fg="#F87171"))
         finally:
             def _finish():
                 self._is_converting = False
